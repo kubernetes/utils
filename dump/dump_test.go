@@ -66,6 +66,51 @@ type embedwrap struct {
 	e *embed
 }
 
+// keyStruct is used to test maps keyed by a struct.
+type keyStruct struct {
+	A int
+	B string
+}
+
+// keyStringer is used to test maps keyed by a struct that has a String method.
+type keyStringer struct{ N int }
+
+// String sorts in the reverse order of N: with SpewKeys the map key sorter
+// calls it, although the rendered key does not.
+func (k keyStringer) String() string { return string(rune('z' - k.N)) }
+
+// devicesPerNUMA, podDevicesEntry and checkpointData have the shape of the
+// kubelet device manager checkpoint, whose checksum is a hash of ForHash.
+type devicesPerNUMA map[int64][]string
+
+type podDevicesEntry struct {
+	PodUID        string
+	ContainerName string
+	ResourceName  string
+	DeviceIDs     devicesPerNUMA
+	AllocResp     []byte
+}
+
+type checkpointData struct {
+	PodDeviceEntries  []podDevicesEntry
+	RegisteredDevices map[string][]string
+}
+
+// hidden is used to test unexported fields of reference types.
+type hidden struct {
+	b []byte
+	p *int
+	i any
+	s []string
+	m map[string]int
+}
+
+// node is used to test a pointer cycle.
+type node struct {
+	Name string
+	Next *node
+}
+
 func TestPretty(t *testing.T) {
 	tcs := customString("test")
 	tpcs := pCustomString("&test")
@@ -155,6 +200,9 @@ func TestForHash(t *testing.T) {
 	teb := embed{"test"}
 	tebw := embedwrap{teb, &teb}
 
+	cyclic := &node{Name: "a"}
+	cyclic.Next = cyclic
+
 	testCases := []struct {
 		a    any
 		want string
@@ -214,6 +262,37 @@ func TestForHash(t *testing.T) {
 		{map[string]customError{"key": tce}, "(map[string]dump.customError)map[key:0]"},
 		{map[string]embed{"key": teb}, "(map[string]dump.embed)map[key:{s:(string)test}]"},
 		{map[string]embedwrap{"key": tebw}, "(map[string]dump.embedwrap)map[key:{embed:(dump.embed){s:(string)test} e:(*dump.embed){s:(string)test}}]"},
+		{map[int64][]string{1: {"b"}, 0: {"a", "c"}, -3: nil}, "(map[int64][]string)map[-3:<nil> 0:[a c] 1:[b]]"},
+		{map[uint8]int{200: 2, 3: 1}, "(map[uint8]int)map[3:1 200:2]"},
+		{map[bool]string{true: "t", false: "f"}, "(map[bool]string)map[false:f true:t]"},
+		{map[float64]int{2.5: 2, -1.5: 1}, "(map[float64]int)map[-1.5:1 2.5:2]"},
+		{map[[2]int]string{{2, 1}: "b", {1, 2}: "a"}, "(map[[2]int]string)map[[1 2]:a [2 1]:b]"},
+		{map[keyStruct]int{{2, "b"}: 2, {1, "a"}: 1}, "(map[dump.keyStruct]int)map[{A:(int)1 B:(string)a}:1 {A:(int)2 B:(string)b}:2]"},
+		{map[keyStringer]int{{2}: 2, {1}: 1}, "(map[dump.keyStringer]int)map[{N:(int)2}:2 {N:(int)1}:1]"},
+		{map[any]string{2: "two", "one": "1", keyStruct{1, "a"}: "s"}, "(map[interface {}]string)map[(dump.keyStruct){A:(int)1 B:(string)a}:s (int)2:two (string)one:1]"},
+		{map[*int]string{ptr.To(2): "two", ptr.To(1): "one"}, "(map[*int]string)map[<*>1:one <*>2:two]"},
+		{[]byte{}, "([]uint8)[]"},
+		{[]byte(nil), "([]uint8)<nil>"},
+		{[]byte("abc"), "([]uint8)[97 98 99]"},
+		{[]byte{0x00, 0xff, 0x7b, 0x22}, "([]uint8)[0 255 123 34]"},
+		{nil, "(interface {})<nil>"},
+		{(*int)(nil), "(*int)<nil>"},
+		{[]string(nil), "([]string)<nil>"},
+		{map[string]int(nil), "(map[string]int)<nil>"},
+		{hidden{b: []byte("x"), p: ptr.To(7), i: 3, s: []string{"s"}, m: map[string]int{"k": 1}}, "(dump.hidden){b:([]uint8)[120] p:(*int)7 i:(int)3 s:([]string)[s] m:(map[string]int)map[k:1]}"},
+		{hidden{}, "(dump.hidden){b:([]uint8)<nil> p:(*int)<nil> i:(interface {})<nil> s:([]string)<nil> m:(map[string]int)<nil>}"},
+		{&keyStruct{1, "a"}, "(*dump.keyStruct){A:(int)1 B:(string)a}"},
+		{cyclic, "(*dump.node){Name:(string)a Next:(*dump.node)<shown>}"},
+		{
+			checkpointData{
+				PodDeviceEntries: []podDevicesEntry{
+					{"pod1", "con1", "example.com/gpu", devicesPerNUMA{1: {"dev3"}, 0: {"dev1", "dev2"}}, []byte(`{"envs":{"A":"1"}}`)},
+					{"pod2", "con2", "example.com/nic", devicesPerNUMA{-1: {"dev9"}}, nil},
+				},
+				RegisteredDevices: map[string][]string{"example.com/nic": {"dev9"}, "example.com/gpu": {"dev1", "dev2", "dev3"}},
+			},
+			"(dump.checkpointData){PodDeviceEntries:([]dump.podDevicesEntry)[{PodUID:(string)pod1 ContainerName:(string)con1 ResourceName:(string)example.com/gpu DeviceIDs:(dump.devicesPerNUMA)map[0:[dev1 dev2] 1:[dev3]] AllocResp:([]uint8)[123 34 101 110 118 115 34 58 123 34 65 34 58 34 49 34 125 125]} {PodUID:(string)pod2 ContainerName:(string)con2 ResourceName:(string)example.com/nic DeviceIDs:(dump.devicesPerNUMA)map[-1:[dev9]] AllocResp:([]uint8)<nil>}] RegisteredDevices:(map[string][]string)map[example.com/gpu:[dev1 dev2 dev3] example.com/nic:[dev9]]}",
+		},
 	}
 
 	for i, tc := range testCases {

@@ -18,7 +18,7 @@ package errors
 
 import "fmt"
 
-// ErrCorruptCheckpoint error is reported when checksum does not match.
+// CorruptCheckpointError is reported when checksum does not match.
 // Check for it with:
 //
 //	var csErr *CorruptCheckpointError
@@ -32,6 +32,7 @@ func (err CorruptCheckpointError) Error() string {
 	return "checkpoint is corrupted"
 }
 
+// Is reports whether target is a CorruptCheckpointError.
 func (err CorruptCheckpointError) Is(target error) bool {
 	switch target.(type) {
 	case *CorruptCheckpointError, CorruptCheckpointError:

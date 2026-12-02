@@ -18,8 +18,6 @@ package store
 
 import (
 	"testing"
-
-	"github.com/stretchr/testify/assert"
 )
 
 func TestIsValidKey(t *testing.T) {
@@ -54,10 +52,12 @@ func TestIsValidKey(t *testing.T) {
 	}
 
 	for _, tc := range testcases {
-		if tc.valid {
-			assert.NoError(t, ValidateKey(tc.key))
-		} else {
-			assert.Error(t, ValidateKey(tc.key))
+		err := ValidateKey(tc.key)
+		if tc.valid && err != nil {
+			t.Errorf("key %q: unexpected error: %v", tc.key, err)
+		}
+		if !tc.valid && err == nil {
+			t.Errorf("key %q: expected an error", tc.key)
 		}
 	}
 }

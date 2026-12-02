@@ -17,17 +17,17 @@ limitations under the License.
 package store
 
 import (
+	"path/filepath"
+	"reflect"
 	"sort"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"k8s.io/kubernetes/pkg/util/filesystem"
 )
 
 func TestFileStore(t *testing.T) {
-	store, err := NewFileStore("/FileStore", filesystem.NewTempFs())
-	assert.NoError(t, err)
+	store, err := NewFileStore(filepath.Join(t.TempDir(), "FileStore"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	testStore(t, store)
 }
 
@@ -73,26 +73,40 @@ func testStore(t *testing.T, store Store) {
 	for _, c := range testCases {
 		t.Log("test case: ", c)
 		_, err := store.Read(c.key)
-		assert.Error(t, err)
+		if err == nil {
+			t.Errorf("read %q before write: expected an error", c.key)
+		}
 
 		err = store.Write(c.key, []byte(c.data))
 		if c.expectErr {
-			assert.Error(t, err)
+			if err == nil {
+				t.Errorf("write %q: expected an error", c.key)
+			}
 			continue
 		}
 
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("write %q: unexpected error: %v", c.key, err)
+		}
 		// Test read data by key.
 		data, err := store.Read(c.key)
-		require.NoError(t, err)
-		assert.Equal(t, string(data), c.data)
+		if err != nil {
+			t.Fatalf("read %q: unexpected error: %v", c.key, err)
+		}
+		if string(data) != c.data {
+			t.Errorf("read %q: expected %q, got %q", c.key, c.data, data)
+		}
 	}
 
 	// Test list keys.
 	keys, err := store.List()
-	assert.NoError(t, err)
+	if err != nil {
+		t.Errorf("list: unexpected error: %v", err)
+	}
 	sort.Strings(keys)
-	assert.Equal(t, []string{"id1", "id2"}, keys)
+	if expected := []string{"id1", "id2"}; !reflect.DeepEqual(expected, keys) {
+		t.Errorf("list: expected %v, got %v", expected, keys)
+	}
 
 	// Test Delete data
 	for _, c := range testCases {
@@ -101,17 +115,27 @@ func testStore(t *testing.T, store Store) {
 		}
 
 		err = store.Delete(c.key)
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("delete %q: unexpected error: %v", c.key, err)
+		}
 		_, err = store.Read(c.key)
-		assert.EqualValues(t, ErrKeyNotFound, err)
+		if err != ErrKeyNotFound {
+			t.Errorf("read %q after delete: expected %v, got %v", c.key, ErrKeyNotFound, err)
+		}
 	}
 
 	// Test delete non-existent key.
 	err = store.Delete("id1")
-	assert.NoError(t, err)
+	if err != nil {
+		t.Errorf("delete of a non-existent key: unexpected error: %v", err)
+	}
 
 	// Test list keys.
 	keys, err = store.List()
-	require.NoError(t, err)
-	assert.Empty(t, keys)
+	if err != nil {
+		t.Fatalf("list: unexpected error: %v", err)
+	}
+	if len(keys) != 0 {
+		t.Errorf("list: expected no keys, got %v", keys)
+	}
 }

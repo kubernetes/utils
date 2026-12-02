@@ -18,13 +18,13 @@ package checkpointmanager
 
 import (
 	"encoding/json"
+	"reflect"
 	"sort"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"k8s.io/kubernetes/pkg/kubelet/checkpointmanager/checksum"
-	utilstore "k8s.io/kubernetes/pkg/kubelet/checkpointmanager/testing"
-	v1 "k8s.io/kubernetes/pkg/kubelet/checkpointmanager/testing/example_checkpoint_formats/v1"
+	"k8s.io/utils/checkpointmanager/checksum"
+	utilstore "k8s.io/utils/checkpointmanager/internal/testing"
+	v1 "k8s.io/utils/checkpointmanager/internal/testing/example_checkpoint_formats/v1"
 )
 
 var testStore *utilstore.MemStore
@@ -191,60 +191,83 @@ func TestCheckpointManager(t *testing.T) {
 	for _, tc := range checkpoints {
 		// Test CreateCheckpoints
 		err = manager.CreateCheckpoint(tc.checkpointKey, tc.checkpoint)
-		assert.NoError(t, err)
+		noError(t, err)
 
 		// Test GetCheckpoints
 		checkpointOut := newFakeCheckpointV1("", nil, false)
 		err := manager.GetCheckpoint(tc.checkpointKey, checkpointOut)
-		assert.NoError(t, err)
+		noError(t, err)
 		actualPortMappings, actualHostNetwork := checkpointOut.GetData()
 		expPortMappings, expHostNetwork := tc.checkpoint.GetData()
-		assert.Equal(t, expPortMappings, actualPortMappings)
-		assert.Equal(t, expHostNetwork, actualHostNetwork)
+		equal(t, expPortMappings, actualPortMappings)
+		equal(t, expHostNetwork, actualHostNetwork)
 	}
 	// Test it fails if tried to read V1 structure into V2, a different structure from the structure which is checkpointed
 	checkpointV2 := newFakeCheckpointV2("", nil, false)
 	err = manager.GetCheckpoint("key1", checkpointV2)
-	assert.EqualError(t, err, "checkpoint is corrupted")
+	equalError(t, err, "checkpoint is corrupted")
 
 	// Test it fails if tried to read V1 structure into the same structure but defined in another package
 	checkpointRemoteV1 := newFakeCheckpointRemoteV1("", nil, false)
 	err = manager.GetCheckpoint("key1", checkpointRemoteV1)
-	assert.EqualError(t, err, "checkpoint is corrupted")
+	equalError(t, err, "checkpoint is corrupted")
 
 	// Test it works if tried to read V1 structure using into a new V1 structure
 	checkpointV1 := newFakeCheckpointV1("", nil, false)
 	err = manager.GetCheckpoint("key1", checkpointV1)
-	assert.NoError(t, err)
+	noError(t, err)
 
 	// Test corrupt checksum case
 	checkpointOut := newFakeCheckpointV1("", nil, false)
 	blob, err := checkpointOut.MarshalCheckpoint()
-	assert.NoError(t, err)
+	noError(t, err)
 	testStore.Write("key1", blob)
 	err = manager.GetCheckpoint("key1", checkpoint1)
-	assert.EqualError(t, err, "checkpoint is corrupted")
+	equalError(t, err, "checkpoint is corrupted")
 
 	// Test ListCheckpoints
 	keys, err := manager.ListCheckpoints()
-	assert.NoError(t, err)
+	noError(t, err)
 	sort.Strings(keys)
-	assert.Equal(t, []string{"key1", "key2"}, keys)
+	equal(t, []string{"key1", "key2"}, keys)
 
 	// Test RemoveCheckpoints
 	err = manager.RemoveCheckpoint("key1")
-	assert.NoError(t, err)
+	noError(t, err)
 	// Test Remove Nonexisted Checkpoints
 	err = manager.RemoveCheckpoint("key1")
-	assert.NoError(t, err)
+	noError(t, err)
 
 	// Test ListCheckpoints
 	keys, err = manager.ListCheckpoints()
-	assert.NoError(t, err)
-	assert.Equal(t, []string{"key2"}, keys)
+	noError(t, err)
+	equal(t, []string{"key2"}, keys)
 
 	// Test Get NonExisted Checkpoint
 	checkpointNE := newFakeCheckpointV1("NE", nil, false)
 	err = manager.GetCheckpoint("key1", checkpointNE)
-	assert.Error(t, err)
+	if err == nil {
+		t.Error("expected an error")
+	}
+}
+
+func noError(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Errorf("unexpected error: %v", err)
+	}
+}
+
+func equalError(t *testing.T, err error, expected string) {
+	t.Helper()
+	if err == nil || err.Error() != expected {
+		t.Errorf("expected error %q, got %v", expected, err)
+	}
+}
+
+func equal(t *testing.T, expected, actual interface{}) {
+	t.Helper()
+	if !reflect.DeepEqual(expected, actual) {
+		t.Errorf("expected %v, got %v", expected, actual)
+	}
 }

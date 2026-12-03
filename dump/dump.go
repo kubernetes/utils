@@ -17,7 +17,7 @@ limitations under the License.
 package dump
 
 import (
-	"github.com/davecgh/go-spew/spew"
+	"k8s.io/utils/internal/third_party/forked/davecgh/go-spew/spew"
 )
 
 var prettyPrintConfig = &spew.ConfigState{

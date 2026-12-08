@@ -79,6 +79,12 @@ type keyStringer struct{ N int }
 // calls it, although the rendered key does not.
 func (k keyStringer) String() string { return string(rune('z' - k.N)) }
 
+// pKeyStringer is a map key whose String method has a pointer receiver.
+type pKeyStringer struct{ N int }
+
+// String sorts in the reverse order of N.
+func (k *pKeyStringer) String() string { return string(rune('z' - k.N)) }
+
 // devicesPerNUMA, podDevicesEntry and checkpointData have the shape of the
 // kubelet device manager checkpoint, whose checksum is a hash of ForHash.
 type devicesPerNUMA map[int64][]string
@@ -203,6 +209,8 @@ func TestForHash(t *testing.T) {
 	cyclic := &node{Name: "a"}
 	cyclic.Next = cyclic
 
+	p, q := ptr.To(1), ptr.To(2)
+
 	testCases := []struct {
 		a    any
 		want string
@@ -292,6 +300,28 @@ func TestForHash(t *testing.T) {
 				RegisteredDevices: map[string][]string{"example.com/nic": {"dev9"}, "example.com/gpu": {"dev1", "dev2", "dev3"}},
 			},
 			"(dump.checkpointData){PodDeviceEntries:([]dump.podDevicesEntry)[{PodUID:(string)pod1 ContainerName:(string)con1 ResourceName:(string)example.com/gpu DeviceIDs:(dump.devicesPerNUMA)map[0:[dev1 dev2] 1:[dev3]] AllocResp:([]uint8)[123 34 101 110 118 115 34 58 123 34 65 34 58 34 49 34 125 125]} {PodUID:(string)pod2 ContainerName:(string)con2 ResourceName:(string)example.com/nic DeviceIDs:(dump.devicesPerNUMA)map[-1:[dev9]] AllocResp:([]uint8)<nil>}] RegisteredDevices:(map[string][]string)map[example.com/gpu:[dev1 dev2 dev3] example.com/nic:[dev9]]}",
+		},
+		{
+			// p is <shown> when first met again deeper, and printed after the
+			// unrelated pointer q resets what has been seen.
+			[]any{[]*int{p, nil}, [][]*int{{p}}, q, [][]*int{{p}}},
+			"([]interface {})[([]*int)[<*>1 <nil>] ([][]*int)[[<*><shown>]] (*int)2 ([][]*int)[[<*>1]]]",
+		},
+		{
+			// struct keys sorted by String of an unexported field
+			map[struct{ v keyStringer }]int{{keyStringer{1}}: 1, {keyStringer{2}}: 2},
+			"(map[struct { v dump.keyStringer }]int)map[{v:(dump.keyStringer){N:(int)2}}:2 {v:(dump.keyStringer){N:(int)1}}:1]",
+		},
+		{
+			// Map keys are not addressable: only builds with the unsafe bypass
+			// call a pointer-receiver String on them.
+			map[pKeyStringer]int{{1}: 1, {2}: 2},
+			"(map[dump.pKeyStringer]int)map[{N:(int)2}:2 {N:(int)1}:1]",
+		},
+		{
+			// struct keys of a map in an unexported field
+			struct{ m map[keyStruct]int }{map[keyStruct]int{{1, "a"}: 1}},
+			"(struct { m map[dump.keyStruct]int }){m:(map[dump.keyStruct]int)map[%!v(PANIC=Format method: reflect.Value.Interface: cannot return value obtained from unexported field or method)",
 		},
 	}
 

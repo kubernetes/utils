@@ -18,7 +18,6 @@ package trace
 
 import (
 	"bytes"
-	"context"
 	"flag"
 	"os"
 	"strings"
@@ -661,15 +660,15 @@ func TestParentEndedBeforeChild(_ *testing.T) {
 }
 
 func TestContext(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	trace1 := FromContext(ctx).Nest("op1")
 	ctx = ContextWithTrace(ctx, trace1)
 	defer trace1.Log()
-	func(ctx context.Context) {
+	func() {
 		trace2 := FromContext(ctx).Nest("op2")
 		defer trace2.Log()
-	}(ctx)
+	}()
 	if len(trace1.traceItems) != 1 {
 		t.Fatalf("expected len(trace1.traceItems) == 1, but got %d", len(trace1.traceItems))
 	}

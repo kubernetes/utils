@@ -82,11 +82,9 @@ func TestConsistentReadFlakyReader(t *testing.T) {
 	prog, done := make(chan int), make(chan bool)
 	go writer(pipe, true, prog, done)
 
-	_, err := consistentReadSync(pipe, 3, func(i int) { prog <- i })
-	if err == nil {
+	if _, err := consistentReadSync(pipe, 3, func(i int) { prog <- i }); err == nil {
 		t.Fatal("flaky reader returned consistent results")
-	}
-	if !IsInconsistentReadError(err) {
+	} else if !IsInconsistentReadError(err) {
 		t.Errorf("Unexpected error returned, expected InconsistentReadError, got: %T / %q", err, err)
 	}
 }

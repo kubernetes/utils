@@ -159,8 +159,7 @@ func TestMultiListen(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
-			ml, err := multiListen(ctx, tc.network, tc.addrs, listenFuncFactory(tc.fakeListeners))
+			ml, err := multiListen(t.Context(), tc.network, tc.addrs, listenFuncFactory(tc.fakeListeners))
 
 			if tc.errString != "" {
 				assertError(t, tc.errString, err)
@@ -178,8 +177,7 @@ func TestMultiListen(t *testing.T) {
 }
 
 func TestMultiListen_Addr(t *testing.T) {
-	ctx := t.Context()
-	ml, err := multiListen(ctx, "tcp", []string{"10.10.10.10:5000", "192.168.1.10:5000", "127.0.0.1:5000"}, listenFuncFactory(
+	ml, err := multiListen(t.Context(), "tcp", []string{"10.10.10.10:5000", "192.168.1.10:5000", "127.0.0.1:5000"}, listenFuncFactory(
 		[]*fakeListener{{}, {}, {}},
 	))
 	if err != nil {
@@ -197,9 +195,8 @@ func TestMultiListen_Addr(t *testing.T) {
 }
 
 func TestMultiListen_Addrs(t *testing.T) {
-	ctx := t.Context()
 	addrs := []string{"10.10.10.10:5000", "192.168.1.10:5000", "127.0.0.1:5000"}
-	ml, err := multiListen(ctx, "tcp", addrs, listenFuncFactory(
+	ml, err := multiListen(t.Context(), "tcp", addrs, listenFuncFactory(
 		[]*fakeListener{{}, {}, {}},
 	))
 	if err != nil {
@@ -333,8 +330,7 @@ func TestMultiListen_Close(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
-			ml, err := multiListen(ctx, "tcp", tc.addrs, listenFuncFactory(tc.fakeListeners))
+			ml, err := multiListen(t.Context(), "tcp", tc.addrs, listenFuncFactory(tc.fakeListeners))
 			if err != nil {
 				t.Errorf("Did not expect error: %v", err)
 			}
@@ -468,8 +464,7 @@ func TestMultiListen_Accept(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
-			ml, err := multiListen(ctx, "tcp", tc.addrs, listenFuncFactory(tc.fakeListeners))
+			ml, err := multiListen(t.Context(), "tcp", tc.addrs, listenFuncFactory(tc.fakeListeners))
 			if err != nil {
 				t.Errorf("Did not expect error: %v", err)
 			}
@@ -485,8 +480,7 @@ func TestMultiListen_Accept(t *testing.T) {
 }
 
 func TestMultiListen_HTTP(t *testing.T) {
-	ctx := t.Context()
-	ml, err := MultiListen(ctx, "tcp", ":0", ":0", ":0")
+	ml, err := MultiListen(t.Context(), "tcp", ":0", ":0", ":0")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

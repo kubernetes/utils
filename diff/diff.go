@@ -25,7 +25,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/davecgh/go-spew/spew"
+	"k8s.io/utils/internal/third_party/forked/davecgh/go-spew/spew"
 
 	"k8s.io/utils/field"
 )

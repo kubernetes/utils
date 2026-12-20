@@ -17,6 +17,9 @@ limitations under the License.
 package net
 
 import (
+	"errors"
+	"net"
+	"strings"
 	"testing"
 )
 
@@ -246,5 +249,20 @@ func TestGetIndexedIP(t *testing.T) {
 			}
 		}
 
+	}
+}
+
+func TestParseCIDRsErrorMessage(t *testing.T) {
+	_, err := ParseCIDRs([]string{"10.0.0.0/8", "not-a-cidr"})
+	if err == nil {
+		t.Fatal("expected an error for an invalid CIDR")
+	}
+	want := `invalid CIDR[1]: "not-a-cidr"`
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("error %q does not contain %q", err.Error(), want)
+	}
+	var parseErr *net.ParseError
+	if !errors.As(err, &parseErr) {
+		t.Errorf("expected error to wrap *net.ParseError, got %T", errors.Unwrap(err))
 	}
 }

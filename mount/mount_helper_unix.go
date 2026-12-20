@@ -19,6 +19,7 @@ limitations under the License.
 package mount
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -40,16 +41,19 @@ func IsCorruptedMnt(err error) bool {
 	if err == nil {
 		return false
 	}
-	var underlyingError error
-	switch pe := err.(type) {
-	case nil:
-		return false
-	case *os.PathError:
-		underlyingError = pe.Err
-	case *os.LinkError:
-		underlyingError = pe.Err
-	case *os.SyscallError:
-		underlyingError = pe.Err
+	var (
+		underlyingError error
+		pathErr         *os.PathError
+		linkErr         *os.LinkError
+		syscallErr      *os.SyscallError
+	)
+	switch {
+	case errors.As(err, &pathErr):
+		underlyingError = pathErr.Err
+	case errors.As(err, &linkErr):
+		underlyingError = linkErr.Err
+	case errors.As(err, &syscallErr):
+		underlyingError = syscallErr.Err
 	}
 
 	return underlyingError == syscall.ENOTCONN || underlyingError == syscall.ESTALE || underlyingError == syscall.EIO || underlyingError == syscall.EACCES

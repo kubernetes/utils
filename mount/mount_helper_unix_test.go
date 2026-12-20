@@ -19,10 +19,12 @@ limitations under the License.
 package mount
 
 import (
+	"fmt"
 	"io/ioutil"
 	"os"
 	"path/filepath"
 	"reflect"
+	"syscall"
 	"testing"
 )
 
@@ -312,5 +314,32 @@ func TestBadParseMountInfo(t *testing.T) {
 		if !found {
 			t.Errorf("Test case %q: mountPoint %d not found", test.name, test.id)
 		}
+	}
+}
+
+func TestIsCorruptedMnt(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "nil", err: nil, want: false},
+		{name: "unrelated error", err: fmt.Errorf("boom"), want: false},
+		{name: "path error ENOTCONN", err: &os.PathError{Op: "stat", Path: "/mnt", Err: syscall.ENOTCONN}, want: true},
+		{name: "path error ESTALE", err: &os.PathError{Op: "stat", Path: "/mnt", Err: syscall.ESTALE}, want: true},
+		{name: "path error EIO", err: &os.PathError{Op: "stat", Path: "/mnt", Err: syscall.EIO}, want: true},
+		{name: "path error EACCES", err: &os.PathError{Op: "stat", Path: "/mnt", Err: syscall.EACCES}, want: true},
+		{name: "path error ENOENT", err: &os.PathError{Op: "stat", Path: "/mnt", Err: syscall.ENOENT}, want: false},
+		{name: "link error ENOTCONN", err: &os.LinkError{Op: "rename", Old: "/a", New: "/b", Err: syscall.ENOTCONN}, want: true},
+		{name: "syscall error ESTALE", err: os.NewSyscallError("stat", syscall.ESTALE), want: true},
+		{name: "wrapped path error", err: fmt.Errorf("checking mount: %w", &os.PathError{Op: "stat", Path: "/mnt", Err: syscall.ENOTCONN}), want: true},
+		{name: "wrapped unrelated path error", err: fmt.Errorf("checking mount: %w", &os.PathError{Op: "stat", Path: "/mnt", Err: syscall.ENOENT}), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsCorruptedMnt(tt.err); got != tt.want {
+				t.Errorf("IsCorruptedMnt(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
 	}
 }

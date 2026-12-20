@@ -125,3 +125,25 @@ func TestReadAtMost(t *testing.T) {
 		}
 	}
 }
+
+func TestIsInconsistentReadError(t *testing.T) {
+	inconsistent := InconsistentReadError{filename: "/proc/mounts", attempts: 3}
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "nil", err: nil, want: false},
+		{name: "unrelated error", err: fmt.Errorf("boom"), want: false},
+		{name: "inconsistent read error", err: inconsistent, want: true},
+		{name: "wrapped inconsistent read error", err: fmt.Errorf("reading mounts: %w", inconsistent), want: true},
+		{name: "wrapped unrelated error", err: fmt.Errorf("reading mounts: %w", ErrLimitReached), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsInconsistentReadError(tt.err); got != tt.want {
+				t.Errorf("IsInconsistentReadError(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}

@@ -17,6 +17,7 @@ limitations under the License.
 package ebtables
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -221,6 +222,47 @@ func Test_parseVersion(t *testing.T) {
 			}
 			if got != tt.want {
 				t.Errorf("parseVersion() got = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestChainCommandErrorsAreWrapped(t *testing.T) {
+	tests := []struct {
+		name string
+		run  func(Interface) error
+		want string
+	}{
+		{
+			name: "DeleteChain",
+			run:  func(r Interface) error { return r.DeleteChain(TableFilter, "TEST-CHAIN") },
+			want: "Failed to delete filter chain TEST-CHAIN: exit 3, output:",
+		},
+		{
+			name: "FlushChain",
+			run:  func(r Interface) error { return r.FlushChain(TableFilter, "TEST-CHAIN") },
+			want: "Failed to flush filter chain TEST-CHAIN: exit 3, output:",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fcmd := fakeexec.FakeCmd{
+				CombinedOutputScript: []fakeexec.FakeAction{
+					func() ([]byte, []byte, error) { return nil, nil, &fakeexec.FakeExitError{Status: 3} },
+				},
+			}
+			fexec := fakeexec.FakeExec{
+				CommandScript: []fakeexec.FakeCommandAction{
+					func(cmd string, args ...string) exec.Cmd { return fakeexec.InitFakeCmd(&fcmd, cmd, args...) },
+				},
+			}
+			err := tt.run(New(&fexec))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected error containing %q, got %v", tt.want, err)
+			}
+			var exitErr *fakeexec.FakeExitError
+			if !errors.As(err, &exitErr) || exitErr.Status != 3 {
+				t.Errorf("expected error to wrap the command's exit error, got %v", err)
 			}
 		})
 	}

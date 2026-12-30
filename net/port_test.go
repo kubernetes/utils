@@ -38,6 +38,25 @@ func ExampleLocalPort() {
 	port.Close()
 }
 
+func TestNewLocalPortIPFamily(t *testing.T) {
+	for _, tc := range []struct {
+		ip      string
+		family  IPFamily
+		wantErr bool
+	}{
+		{"192.0.2.1", IPv4, false},
+		{"2001:db8::1", IPv6, false},
+		{"192.0.2.1", IPv6, true},
+		{"2001:db8::1", IPv4, true},
+		{"192.0.2.1", IPFamilyUnknown, false},
+	} {
+		_, err := NewLocalPort("test", tc.ip, tc.family, 8080, TCP)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("NewLocalPort(%q, %q) error = %v, wantErr %t", tc.ip, tc.family, err, tc.wantErr)
+		}
+	}
+}
+
 func TestLocalPortString(t *testing.T) {
 	testCases := []struct {
 		description string

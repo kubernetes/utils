@@ -67,7 +67,7 @@ func NewLocalPort(desc, ip string, ipFamily IPFamily, port int, protocol Protoco
 			return nil, fmt.Errorf("invalid ip address %s", ip)
 		}
 		if ipFamily != IPFamilyUnknown {
-			if IPFamily(parsedIP) != ipFamily {
+			if IPFamilyOf(parsedIP) != ipFamily {
 				return nil, fmt.Errorf("ip address and family mismatch %s, %s", ip, ipFamily)
 			}
 		}
